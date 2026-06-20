@@ -1,0 +1,5 @@
+{
+  "name": "control-facturas",
+  "version": "1.0.0",
+  "description": "Dashboard de control de facturas con almacenamiento local en el navegador"
+}

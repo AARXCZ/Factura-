@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control de Facturas</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1419;
+    --bg-card: #1a2028;
+    --bg-card-hover: #222a35;
+    --border: #2a3441;
+    --text: #e6edf3;
+    --text-dim: #8b96a5;
+    --text-faint: #5a6573;
+    --accent: #6ea8fe;
+    --green: #3fb950;
+    --green-soft: rgba(63, 185, 80, 0.12);
+    --red: #f85149;
+    --red-soft: rgba(248, 81, 73, 0.12);
+    --yellow: #d29922;
+    --yellow-soft: rgba(210, 153, 34, 0.15);
+    --purple: #a371f7;
+    --input-bg: #141b22;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    padding: 32px 24px 64px;
+  }
+  .container { max-width: 1100px; margin: 0 auto; }
+
+  /* Header */
+  .header {
+    margin-bottom: 32px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .header h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 4px; }
+  .header .subtitle { color: var(--text-dim); font-size: 14px; }
+
+  /* Section title */
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-faint);
+    margin: 36px 0 14px;
+  }
+
+  /* KPI grid */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+  .kpi {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+  }
+  .kpi .label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; font-weight: 500; }
+  .kpi .value { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.1; }
+  .kpi .sub { font-size: 12px; color: var(--text-dim); margin-top: 6px; }
+  .kpi.green .value { color: var(--green); }
+  .kpi.red .value { color: var(--red); }
+  .kpi.blue .value { color: var(--accent); }
+  .kpi.purple .value { color: var(--purple); }
+  .kpi.yellow .value { color: var(--yellow); }
+  .kpi.pos .value { color: var(--green); }
+  .kpi.neg-val .value { color: var(--red); }
+
+  /* KPI mini progress bar */
+  .kpi-bar-wrap { background: rgba(255,255,255,0.06); height: 5px; border-radius: 3px; overflow: hidden; margin: 10px 0 6px; }
+  .kpi-bar { height: 100%; border-radius: 3px; transition: width 0.5s ease, background 0.3s; background: var(--green); min-width: 2px; }
+  .kpi-bar.warn   { background: var(--yellow); }
+  .kpi-bar.danger { background: var(--red); }
+  .kpi-edit { background: none; border: none; color: var(--text-faint); cursor: pointer; font-size: 13px; padding: 0 2px; line-height: 1; transition: color 0.15s; vertical-align: middle; }
+  .kpi-edit:hover { color: var(--accent); }
+
+  /* ARCA strip */
+  .arca-strip { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
+  .arca-cat {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+    text-align: center;
+    min-width: 50px;
+    transition: all 0.15s;
+  }
+  .arca-cat.passed  { background: var(--green-soft);  border-color: rgba(63,185,80,0.3); }
+  .arca-cat.active  { background: rgba(110,168,254,0.14); border-color: var(--accent); }
+  .arca-cat.warning { background: var(--yellow-soft); border-color: rgba(210,153,34,0.4); }
+  .arca-cat.over    { background: var(--red-soft);    border-color: rgba(248,81,73,0.4); }
+  .arca-cat-letra   { font-size: 15px; font-weight: 700; color: var(--text-dim); }
+  .arca-cat.passed  .arca-cat-letra { color: var(--green); }
+  .arca-cat.active  .arca-cat-letra { color: var(--accent); }
+  .arca-cat.warning .arca-cat-letra { color: var(--yellow); }
+  .arca-cat.over    .arca-cat-letra { color: var(--red); }
+  .arca-cat-limite  { font-size: 10px; color: var(--text-faint); margin-top: 2px; }
+
+  /* Alerta inline */
+  .alerta-limite {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border-radius: 8px; font-size: 13px;
+    margin-top: 10px; border-left: 3px solid;
+  }
+  .alerta-limite.warn    { background: var(--yellow-soft); border-color: var(--yellow); color: var(--yellow); }
+  .alerta-limite.danger  { background: var(--red-soft);    border-color: var(--red);    color: var(--red); }
+  .alerta-limite strong  { color: var(--text); }
+
+  /* Card */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    margin-bottom: 16px;
+  }
+  .card h3 { font-size: 15px; font-weight: 600; margin-bottom: 18px; }
+
+  /* Form */
+  .form-grid { display: grid; grid-template-columns: 2fr 1fr 1fr auto auto; gap: 10px; align-items: end; }
+  @media (max-width: 700px) { .form-grid { grid-template-columns: 1fr 1fr; } }
+  .form-field { display: flex; flex-direction: column; gap: 6px; }
+  .form-field label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 500; }
+  input, select {
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 14px;
+    padding: 9px 12px;
+    outline: none;
+    font-family: inherit;
+    transition: border-color 0.15s;
+    width: 100%;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  input::placeholder { color: var(--text-faint); }
+  select option { background: #1a2028; }
+
+  .btn {
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 9px 18px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: opacity 0.15s, transform 0.1s;
+    white-space: nowrap;
+  }
+  .btn:hover { opacity: 0.85; }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--accent); color: #0f1419; }
+  .btn-ghost { background: rgba(255,255,255,0.06); color: var(--text-dim); }
+  .btn-danger { background: transparent; border: none; color: var(--text-faint); cursor: pointer; padding: 4px 8px; font-size: 16px; transition: color 0.15s; }
+  .btn-danger:hover { color: var(--red); }
+
+  /* Chart */
+  .chart-wrap { height: 200px; display: flex; align-items: flex-end; gap: 10px; padding-bottom: 4px; position: relative; }
+  .chart-wrap::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px; background: var(--border); }
+  .bar-group { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 2px; }
+  .bar-pair { display: flex; gap: 3px; align-items: flex-end; width: 100%; justify-content: center; }
+  .bar {
+    width: 14px;
+    border-radius: 4px 4px 0 0;
+    cursor: default;
+    position: relative;
+    transition: opacity 0.2s;
+    min-height: 2px;
+  }
+  .bar:hover { opacity: 0.8; }
+  .bar.cf { background: linear-gradient(180deg, #4cc266, #3fb950); }
+  .bar.ri { background: linear-gradient(180deg, #7db8fe, #6ea8fe); }
+  .bar-label { font-size: 10px; color: var(--text-faint); margin-top: 6px; text-align: center; }
+  .chart-legend { display: flex; gap: 16px; margin-top: 14px; font-size: 12px; color: var(--text-dim); }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+  .legend-dot.cf { background: var(--green); }
+  .legend-dot.ri { background: var(--accent); }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-dim); font-weight: 500; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  th.num { text-align: right; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: rgba(255,255,255,0.02); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px; }
+  .badge.cf { background: var(--green-soft); color: var(--green); }
+  .badge.ri { background: rgba(110,168,254,0.12); color: var(--accent); }
+  .ri-val { color: var(--accent); }
+  .pos { color: var(--green); }
+
+  /* Empty state */
+  .empty { text-align: center; padding: 48px 24px; color: var(--text-faint); font-size: 14px; }
+  .empty .icon { font-size: 36px; margin-bottom: 12px; }
+
+  /* Filters */
+  .filters { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+  .filter-btn { background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim); font-size: 12px; padding: 5px 12px; cursor: pointer; font-family: inherit; transition: all 0.15s; }
+  .filter-btn:hover { border-color: #3a4553; color: var(--text); }
+  .filter-btn.active { background: rgba(110, 168, 254, 0.12); border-color: var(--accent); color: var(--accent); }
+  .filter-search { flex: 1; min-width: 160px; max-width: 260px; }
+  .filter-search input { padding: 5px 10px; font-size: 12px; }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: #2a3441;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 18px;
+    font-size: 13px;
+    color: var(--text);
+    transform: translateY(80px);
+    opacity: 0;
+    transition: all 0.25s;
+    z-index: 100;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.success { border-color: var(--green); }
+  .toast.error { border-color: var(--red); }
+
+  /* Cuenta selector */
+  .cuenta-selector-wrap { position: relative; display: inline-block; margin-bottom: 10px; }
+  .cuenta-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .cuenta-selector:hover { border-color: #3a4553; background: var(--bg-card-hover); }
+  .cuenta-selector.open { border-color: var(--accent); }
+  .cuenta-selector .chevron { transition: transform 0.2s; color: var(--text-dim); flex-shrink: 0; }
+  .cuenta-selector.open .chevron { transform: rotate(180deg); }
+  .cuenta-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+
+  .cuenta-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 240px;
+    background: #1e2730;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    z-index: 200;
+    overflow: hidden;
+    display: none;
+  }
+  .cuenta-dropdown.open { display: block; }
+  .cuenta-dropdown-header {
+    padding: 10px 14px 8px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-faint);
+    font-weight: 600;
+    border-bottom: 1px solid var(--border);
+  }
+  .cuenta-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    cursor: pointer;
+    transition: background 0.12s;
+    font-size: 13px;
+  }
+  .cuenta-item:hover { background: rgba(255,255,255,0.04); }
+  .cuenta-item.active { color: var(--accent); }
+  .cuenta-item .ci-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex-shrink: 0; }
+  .cuenta-item.active .ci-dot { background: var(--accent); }
+  .cuenta-item .ci-name { flex: 1; font-weight: 500; }
+  .cuenta-item .ci-count { font-size: 11px; color: var(--text-faint); }
+  .cuenta-item .ci-del {
+    background: none; border: none; color: var(--text-faint); cursor: pointer;
+    padding: 2px 4px; border-radius: 4px; font-size: 14px; line-height: 1;
+    transition: color 0.12s, background 0.12s; flex-shrink: 0;
+  }
+  .cuenta-item .ci-del:hover { color: var(--red); background: var(--red-soft); }
+  .cuenta-item .ci-del:disabled { opacity: 0.2; cursor: default; }
+  .cuenta-nueva-wrap {
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .cuenta-nueva-wrap input {
+    flex: 1;
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: 6px;
+  }
+  .cuenta-nueva-wrap .btn { padding: 6px 12px; font-size: 12px; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    body { padding: 20px 16px 48px; }
+    .header { flex-direction: column; }
+    .form-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <div>
+      <!-- Selector de cuenta -->
+      <div class="cuenta-selector-wrap" id="cuentaSelectorWrap">
+        <button class="cuenta-selector" id="cuentaSelectorBtn" onclick="toggleDropdown(event)">
+          <span class="cuenta-dot"></span>
+          <span id="cuentaNombreBtn">Mi cuenta</span>
+          <svg class="chevron" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="cuenta-dropdown" id="cuentaDropdown">
+          <div class="cuenta-dropdown-header">Cuentas</div>
+          <div id="cuentaList"></div>
+          <div class="cuenta-nueva-wrap">
+            <input type="text" id="nuevaCuentaInput" placeholder="Nueva cuenta..." maxlength="40" onkeydown="if(event.key==='Enter') crearCuenta()" />
+            <button class="btn btn-primary" onclick="crearCuenta()">+</button>
+          </div>
+        </div>
+      </div>
+      <h1 id="headerTitle">Control de Facturas</h1>
+      <div class="subtitle">Registra y visualiza tus ingresos y gastos</div>
+    </div>
+    <button class="btn btn-ghost" onclick="exportExcel()">Exportar Excel</button>
+  </div>
+
+  <!-- KPIs -->
+  <div class="section-title">Resumen del mes</div>
+  <div class="kpi-grid" id="kpiGrid">
+    <div class="kpi green">
+      <div class="label">Consumidor Final</div>
+      <div class="value" id="kpiIngresos">$0</div>
+      <div class="sub" id="kpiIngresosCount">0 facturas · este mes</div>
+    </div>
+    <div class="kpi blue" id="kpiLimMensCard">
+      <div class="label" style="display:flex;justify-content:space-between;align-items:center;">
+        <span>Límite mensual</span>
+        <button class="kpi-edit" onclick="toggleConfigPanel()" title="Configurar límites">⚙</button>
+      </div>
+      <div class="value" id="kpiLimMens">$0</div>
+      <div class="kpi-bar-wrap" id="kpiLimMensBarWrap" style="display:none;">
+        <div class="kpi-bar" id="kpiLimMensBar" style="width:0%"></div>
+      </div>
+      <div class="sub" id="kpiLimMensSub">Sin límite configurado</div>
+    </div>
+    <div class="kpi blue" id="kpiBalanceCard">
+      <div class="label">Resp. Inscripto</div>
+      <div class="value" id="kpiBalance">$0</div>
+      <div class="sub" id="kpiBalanceSub">0 facturas · este mes</div>
+    </div>
+    <div class="kpi purple">
+      <div class="label">Total facturado</div>
+      <div class="value" id="kpiTotalFacturado">$0</div>
+      <div class="sub" id="kpiTotalFacturadoSub">todas las operaciones</div>
+    </div>
+  </div>
+
+  <!-- Sección ARCA -->
+  <div class="section-title">Límite anual · Categorías ARCA</div>
+  <div class="card" id="arcaCard">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+      <div>
+        <span id="arcaValorAnual" style="font-size:22px;font-weight:700;letter-spacing:-0.5px;">$0</span>
+        <span id="arcaLimiteLabel" style="font-size:13px;color:var(--text-dim);margin-left:8px;">facturado este año</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span id="arcaCatBadge" style="display:none;" class="badge ingreso">Cat. A</span>
+        <span id="arcaProximoLabel" style="font-size:12px;color:var(--text-dim);"></span>
+      </div>
+    </div>
+    <div class="kpi-bar-wrap" style="height:7px;margin-bottom:14px;">
+      <div class="kpi-bar" id="arcaBarAnual" style="width:0%"></div>
+    </div>
+    <div class="arca-strip" id="arcaStrip"></div>
+    <div id="arcaAlerta"></div>
+
+    <!-- Panel de configuración -->
+    <div id="configPanel" style="display:none;margin-top:22px;padding-top:20px;border-top:1px solid var(--border);">
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:14px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Configurar límites</div>
+      <div style="margin-bottom:16px;">
+        <div class="form-field" style="max-width:240px;">
+          <label>Límite mensual de ingresos</label>
+          <input type="number" id="cfgLimiteMensual" placeholder="0.00" min="0" step="0.01" />
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--text-faint);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">Límites anuales por categoría ARCA</div>
+      <div id="arcaConfigFields" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-bottom:14px;"></div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-primary" onclick="guardarConfig()">Guardar configuración</button>
+        <button class="btn btn-ghost" onclick="toggleConfigPanel()">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Formulario -->
+  <div class="section-title">Agregar factura</div>
+  <div class="card">
+    <div class="form-grid">
+      <div class="form-field">
+        <label>Nombre / Concepto</label>
+        <input type="text" id="fNombre" placeholder="Ej: Diseño web cliente X" />
+      </div>
+      <div class="form-field">
+        <label>Monto ($)</label>
+        <input type="number" id="fMonto" placeholder="0.00" min="0" step="0.01" />
+      </div>
+      <div class="form-field">
+        <label>Tipo</label>
+        <select id="fTipo">
+          <option value="consumidor_final">Consumidor Final</option>
+          <option value="responsable_inscripto">Resp. Inscripto</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Fecha</label>
+        <input type="date" id="fFecha" />
+      </div>
+      <div class="form-field" style="justify-content: flex-end;">
+        <button class="btn btn-primary" onclick="agregarFactura()">+ Agregar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gráfico mensual -->
+  <div class="section-title">Evolución mensual</div>
+  <div class="card">
+    <div class="chart-wrap" id="chartWrap"></div>
+    <div id="chartLabels" style="display:flex; gap:10px; margin-top:8px;"></div>
+    <div class="chart-legend">
+      <div class="legend-item"><div class="legend-dot cf"></div> Consumidor Final</div>
+      <div class="legend-item"><div class="legend-dot ri"></div> Resp. Inscripto</div>
+    </div>
+  </div>
+
+  <!-- Lista de facturas -->
+  <div class="section-title">Facturas</div>
+  <div class="card" style="padding: 20px;">
+    <div class="filters">
+      <button class="filter-btn active" onclick="setFiltro('todas', this)">Todas</button>
+      <button class="filter-btn" onclick="setFiltro('consumidor_final', this)">Consumidor Final</button>
+      <button class="filter-btn" onclick="setFiltro('responsable_inscripto', this)">Resp. Inscripto</button>
+      <div class="filter-search"><input type="text" id="searchInput" placeholder="Buscar..." oninput="renderTabla()" /></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Nombre / Concepto</th>
+            <th>Tipo</th>
+            <th class="num">Monto</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="tablaBody"></tbody>
+      </table>
+      <div id="emptyState" class="empty" style="display:none;">
+        <div class="icon">🧾</div>
+        No hay facturas todavía. Agrega la primera arriba.
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── Estado ────────────────────────────────────────────────────────
+  let cuentas      = [];
+  let cuentaId     = null;
+  let facturas     = [];
+  let config       = { limite_mensual: 0, arca: [] };
+  let filtroActivo = 'todas';
+  let configPanelVisible = false;
+  let selectedMes  = null;
+
+  // ── LocalStorage ──────────────────────────────────────────────────
+  const ARCA_DEFAULT = [
+    { letra: 'A', limite: 0 }, { letra: 'B', limite: 0 }, { letra: 'C', limite: 0 },
+    { letra: 'D', limite: 0 }, { letra: 'E', limite: 0 }, { letra: 'F', limite: 0 },
+    { letra: 'G', limite: 0 }, { letra: 'H', limite: 0 }, { letra: 'I', limite: 0 },
+    { letra: 'J', limite: 0 }, { letra: 'K', limite: 0 }
+  ];
+
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function lsGet(key, def) {
+    try { return JSON.parse(localStorage.getItem(key)) ?? def; } catch { return def; }
+  }
+  function lsSet(key, val) { localStorage.setItem(key, JSON.stringify(val)); }
+
+  const db = {
+    getCuentas() {
+      return lsGet('cf_cuentas', []).map(c => ({
+        ...c,
+        total_facturas: lsGet('cf_facturas_' + c.id, []).length
+      }));
+    },
+    createCuenta(nombre) {
+      const raw = lsGet('cf_cuentas', []);
+      const nueva = { id: uid(), nombre, creado_en: new Date().toISOString() };
+      lsSet('cf_cuentas', [...raw, nueva]);
+      return { ...nueva, total_facturas: 0 };
+    },
+    deleteCuenta(id) {
+      lsSet('cf_cuentas', lsGet('cf_cuentas', []).filter(c => c.id !== id));
+      localStorage.removeItem('cf_facturas_' + id);
+      localStorage.removeItem('cf_config_' + id);
+    },
+    getFacturas(cuentaId) { return lsGet('cf_facturas_' + cuentaId, []); },
+    createFactura(data) {
+      const nueva = { id: uid(), creado_en: new Date().toISOString(), ...data };
+      const lista = [nueva, ...this.getFacturas(data.cuenta_id)];
+      lsSet('cf_facturas_' + data.cuenta_id, lista);
+      return nueva;
+    },
+    deleteFactura(cuentaId, id) {
+      lsSet('cf_facturas_' + cuentaId, this.getFacturas(cuentaId).filter(f => f.id !== id));
+    },
+    getConfig(cuentaId) {
+      const cfg = lsGet('cf_config_' + cuentaId, null);
+      return cfg
+        ? { limite_mensual: cfg.limite_mensual || 0, arca: cfg.arca || JSON.parse(JSON.stringify(ARCA_DEFAULT)) }
+        : { limite_mensual: 0, arca: JSON.parse(JSON.stringify(ARCA_DEFAULT)) };
+    },
+    saveConfig(cuentaId, cfg) { lsSet('cf_config_' + cuentaId, cfg); }
+  };
+
+  // ── Helpers ───────────────────────────────────────────────────────
+  const fmt = n => '$' + Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtShort = n => {
+    const abs = Math.abs(n);
+    if (abs >= 1000000) return '$' + (n / 1000000).toFixed(1) + 'M';
+    if (abs >= 1000)    return '$' + (n / 1000).toFixed(1) + 'k';
+    return fmt(n);
+  };
+
+  function hoy() { return new Date().toISOString().slice(0, 10); }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function toast(msg, type = 'success') {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = 'toast ' + type + ' show';
+    setTimeout(() => el.classList.remove('show'), 2400);
+  }
+
+  // ── Config ────────────────────────────────────────────────────────
+  function cargarConfig() {
+    config = db.getConfig(cuentaId);
+  }
+
+  function toggleConfigPanel() {
+    configPanelVisible = !configPanelVisible;
+    document.getElementById('configPanel').style.display = configPanelVisible ? '' : 'none';
+    if (configPanelVisible) renderConfigFields();
+  }
+
+  function renderConfigFields() {
+    document.getElementById('cfgLimiteMensual').value = config.limite_mensual || '';
+    const fields = document.getElementById('arcaConfigFields');
+    fields.innerHTML = (config.arca || []).map(c => `
+      <div class="form-field">
+        <label>Cat. ${c.letra}</label>
+        <input type="number" id="arca_${c.letra}" value="${c.limite || ''}" min="0" step="100" placeholder="Sin límite" />
+      </div>`).join('');
+  }
+
+  function guardarConfig() {
+    const limite_mensual = Number(document.getElementById('cfgLimiteMensual').value || 0);
+    const arca = (config.arca || []).map(c => ({
+      letra: c.letra,
+      limite: Number(document.getElementById('arca_' + c.letra)?.value || 0)
+    }));
+    config = { limite_mensual, arca };
+    db.saveConfig(cuentaId, config);
+    configPanelVisible = false;
+    document.getElementById('configPanel').style.display = 'none';
+    renderLimiteMensual();
+    renderARCA();
+    toast('Configuración guardada');
+  }
+
+  // ── Cuentas ───────────────────────────────────────────────────────
+  function iniciarCuentas() {
+    cuentas = db.getCuentas();
+    if (cuentas.length === 0) {
+      db.createCuenta('Mi cuenta');
+      cuentas = db.getCuentas();
+    }
+    const guardada = sessionStorage.getItem('cuentaId');
+    cuentaId = cuentas.find(c => c.id === guardada) ? guardada : cuentas[0].id;
+  }
+
+  function cargarFacturas() {
+    facturas = cuentaId ? db.getFacturas(cuentaId) : [];
+  }
+
+  function switchCuenta(id) {
+    cerrarDropdown();
+    cuentaId = id;
+    sessionStorage.setItem('cuentaId', id);
+    filtroActivo = 'todas';
+    configPanelVisible = false;
+    document.getElementById('configPanel').style.display = 'none';
+    document.querySelectorAll('.filter-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+    document.getElementById('searchInput').value = '';
+    cargarFacturas();
+    cargarConfig();
+    actualizarHeaderNombre();
+    render();
+  }
+
+  function crearCuenta() {
+    const input = document.getElementById('nuevaCuentaInput');
+    const nombre = input.value.trim();
+    if (!nombre) { input.focus(); return; }
+
+    const existe = cuentas.find(c => c.nombre.toLowerCase() === nombre.toLowerCase());
+    if (existe) { toast('Ya existe una cuenta con ese nombre', 'error'); return; }
+
+    const nueva = db.createCuenta(nombre);
+    cuentas = db.getCuentas();
+    input.value = '';
+    cerrarDropdown();
+    switchCuenta(nueva.id);
+    toast('Cuenta "' + nombre + '" creada');
+  }
+
+  function eliminarCuenta(e, id) {
+    e.stopPropagation();
+    if (cuentas.length <= 1) return;
+    const c = cuentas.find(c => c.id === id);
+    if (!confirm('¿Eliminar la cuenta "' + c.nombre + '" y todas sus facturas? Esta acción no se puede deshacer.')) return;
+
+    db.deleteCuenta(id);
+    cuentas = db.getCuentas();
+    if (cuentaId === id) {
+      switchCuenta(cuentas[0].id);
+    } else {
+      renderDropdown();
+    }
+    toast('Cuenta eliminada');
+  }
+
+  function actualizarHeaderNombre() {
+    const c = cuentas.find(c => c.id === cuentaId);
+    const nombre = c ? c.nombre : 'Cuenta';
+    document.getElementById('cuentaNombreBtn').textContent = nombre;
+    document.getElementById('headerTitle').textContent = nombre;
+  }
+
+  // ── Dropdown ───────────────────────────────────────────────────────
+  let dropdownOpen = false;
+
+  function toggleDropdown(e) {
+    e.stopPropagation();
+    dropdownOpen = !dropdownOpen;
+    document.getElementById('cuentaDropdown').classList.toggle('open', dropdownOpen);
+    document.getElementById('cuentaSelectorBtn').classList.toggle('open', dropdownOpen);
+    if (dropdownOpen) {
+      renderDropdown();
+      setTimeout(() => document.getElementById('nuevaCuentaInput').focus(), 50);
+    }
+  }
+
+  function cerrarDropdown() {
+    dropdownOpen = false;
+    document.getElementById('cuentaDropdown').classList.remove('open');
+    document.getElementById('cuentaSelectorBtn').classList.remove('open');
+  }
+
+  document.addEventListener('click', e => {
+    if (!document.getElementById('cuentaSelectorWrap').contains(e.target)) cerrarDropdown();
+  });
+
+  function renderDropdown() {
+    const list = document.getElementById('cuentaList');
+    list.innerHTML = cuentas.map(c => {
+      const isActive = c.id === cuentaId;
+      const canDelete = cuentas.length > 1;
+      const n = c.total_facturas ?? 0;
+      return `<div class="cuenta-item ${isActive ? 'active' : ''}" onclick="switchCuenta('${c.id}')">
+        <div class="ci-dot"></div>
+        <div class="ci-name">${escHtml(c.nombre)}</div>
+        <div class="ci-count">${n} factura${n !== 1 ? 's' : ''}</div>
+        <button class="ci-del" onclick="eliminarCuenta(event,'${c.id}')" ${canDelete ? '' : 'disabled'} title="Eliminar cuenta">×</button>
+      </div>`;
+    }).join('');
+  }
+
+  // ── Agregar factura ───────────────────────────────────────────────
+  function agregarFactura() {
+    const nombre = document.getElementById('fNombre').value.trim();
+    const monto  = parseFloat(document.getElementById('fMonto').value);
+    const tipo   = document.getElementById('fTipo').value;
+    const fecha  = document.getElementById('fFecha').value || hoy();
+
+    if (!nombre) { toast('Escribe un nombre o concepto', 'error'); document.getElementById('fNombre').focus(); return; }
+    if (!monto || monto <= 0) { toast('Ingresa un monto válido', 'error'); document.getElementById('fMonto').focus(); return; }
+
+    db.createFactura({ cuenta_id: cuentaId, nombre, monto: Number(monto), tipo, fecha });
+    facturas = db.getFacturas(cuentaId);
+    const c = cuentas.find(c => c.id === cuentaId);
+    if (c) c.total_facturas = facturas.length;
+    actualizarSelectedMes(fecha);
+    render();
+    document.getElementById('fNombre').value = '';
+    document.getElementById('fMonto').value = '';
+    document.getElementById('fNombre').focus();
+    toast('Factura agregada');
+  }
+
+  // ── Eliminar factura ──────────────────────────────────────────────
+  function eliminar(id) {
+    db.deleteFactura(cuentaId, id);
+    facturas = db.getFacturas(cuentaId);
+    const c = cuentas.find(c => c.id === cuentaId);
+    if (c) c.total_facturas = facturas.length;
+    render();
+    toast('Factura eliminada');
+  }
+
+  // ── Filtros ───────────────────────────────────────────────────────
+  function setFiltro(tipo, btn) {
+    filtroActivo = tipo;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderTabla();
+  }
+
+  function facturasFiltradas() {
+    const q = (document.getElementById('searchInput')?.value || '').toLowerCase();
+    return facturas.filter(f => {
+      const tipoOk   = filtroActivo === 'todas' || f.tipo === filtroActivo;
+      const searchOk = !q || f.nombre.toLowerCase().includes(q);
+      return tipoOk && searchOk;
+    });
+  }
+
+  // ── KPIs ──────────────────────────────────────────────────────────
+  function renderKPIs() {
+    const mesActual = selectedMes || hoy().slice(0, 7);
+
+    const cfMes  = facturas.filter(f => f.tipo === 'consumidor_final'     && f.fecha.startsWith(mesActual));
+    const riMes  = facturas.filter(f => f.tipo === 'responsable_inscripto' && f.fecha.startsWith(mesActual));
+    const totalCFMes = cfMes.reduce((s, f) => s + f.monto, 0);
+    const totalRIMes = riMes.reduce((s, f) => s + f.monto, 0);
+    const totalMes   = totalCFMes + totalRIMes;
+
+    const cf  = facturas.filter(f => f.tipo === 'consumidor_final');
+    const ri  = facturas.filter(f => f.tipo === 'responsable_inscripto');
+    const totalCF = cf.reduce((s, f) => s + f.monto, 0);
+    const totalRI = ri.reduce((s, f) => s + f.monto, 0);
+
+    document.getElementById('kpiIngresos').textContent      = fmt(totalCFMes);
+    document.getElementById('kpiIngresosCount').textContent = cfMes.length + ' factura' + (cfMes.length !== 1 ? 's' : '') + ' · este mes';
+
+    document.getElementById('kpiBalance').textContent    = fmt(totalRIMes);
+    document.getElementById('kpiBalanceSub').textContent = riMes.length + ' factura' + (riMes.length !== 1 ? 's' : '') + ' · este mes';
+    document.getElementById('kpiBalanceCard').className  = 'kpi blue';
+
+    document.getElementById('kpiTotalFacturado').textContent    = fmt(totalCF + totalRI);
+    document.getElementById('kpiTotalFacturadoSub').textContent = `CF: ${fmt(totalCF)} · RI: ${fmt(totalRI)}`;
+
+    renderLimiteMensual(totalMes);
+  }
+
+  function actualizarSelectedMes(fecha) {
+    const mes = fecha ? fecha.slice(0, 7) : null;
+    selectedMes = (mes && mes !== hoy().slice(0, 7)) ? mes : null;
+  }
+
+  function renderLimiteMensual(totalMes) {
+    const mes = selectedMes || hoy().slice(0, 7);
+    if (totalMes === undefined) {
+      totalMes = facturas.filter(f => f.fecha.startsWith(mes)).reduce((s, f) => s + f.monto, 0);
+    }
+    const limite = config.limite_mensual || 0;
+    const pct    = limite > 0 ? Math.min((totalMes / limite) * 100, 100) : 0;
+
+    document.getElementById('kpiLimMens').textContent = fmt(totalMes);
+
+    const barWrap = document.getElementById('kpiLimMensBarWrap');
+    const bar     = document.getElementById('kpiLimMensBar');
+    const card    = document.getElementById('kpiLimMensCard');
+    const sub     = document.getElementById('kpiLimMensSub');
+
+    const mesLabel = selectedMes
+      ? (() => { const [y, m] = selectedMes.split('-'); return ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][parseInt(m)-1] + ' ' + y; })()
+      : null;
+
+    if (limite === 0) {
+      barWrap.style.display = 'none';
+      sub.textContent = mesLabel ? `Sin límite · ${mesLabel}` : 'Sin límite configurado';
+      card.className = 'kpi blue';
+    } else {
+      barWrap.style.display = '';
+      bar.style.width = pct + '%';
+      bar.className = 'kpi-bar' + (pct >= 100 ? ' danger' : pct >= 80 ? ' warn' : '');
+      const resta  = Math.max(0, limite - totalMes);
+      const suffix = mesLabel ? ` · ${mesLabel}` : '';
+      sub.textContent = pct >= 100
+        ? `¡Límite superado por ${fmt(totalMes - limite)}!${suffix}`
+        : pct >= 80
+          ? `⚠ ${Math.round(pct)}% — quedan ${fmt(resta)}${suffix}`
+          : `${Math.round(pct)}% de ${fmt(limite)}${suffix}`;
+      card.className = 'kpi' + (pct >= 100 ? ' neg-val' : pct >= 80 ? ' yellow' : ' blue');
+    }
+  }
+
+  function renderARCA() {
+    const anioActual = hoy().slice(0, 4);
+    const totalAnio  = facturas
+      .filter(f => f.fecha.startsWith(anioActual))
+      .reduce((s, f) => s + f.monto, 0);
+
+    const arca = (config.arca || []).filter(c => c.limite > 0);
+
+    document.getElementById('arcaValorAnual').textContent = fmtShort(totalAnio);
+
+    let catIdx = -1;
+    for (let i = 0; i < arca.length; i++) {
+      if (totalAnio <= arca[i].limite) { catIdx = i; break; }
+    }
+    const sobreLimite = arca.length > 0 && catIdx === -1;
+    const catActual   = catIdx >= 0 ? arca[catIdx] : (sobreLimite ? arca[arca.length - 1] : null);
+    const catSig      = catIdx >= 0 ? arca[catIdx + 1] : null;
+
+    const badge = document.getElementById('arcaCatBadge');
+    if (catActual) {
+      const pct = Math.min((totalAnio / catActual.limite) * 100, 100);
+      badge.textContent = 'Cat. ' + catActual.letra;
+      badge.style.display = '';
+      badge.className = 'badge ' + (sobreLimite || pct >= 90 ? 'gasto' : pct >= 75 ? '' : 'ingreso');
+      if (!sobreLimite) {
+        badge.style.background = pct >= 90 ? 'var(--red-soft)' : pct >= 75 ? 'var(--yellow-soft)' : '';
+        badge.style.color = pct >= 90 ? 'var(--red)' : pct >= 75 ? 'var(--yellow)' : '';
+      }
+      document.getElementById('arcaLimiteLabel').textContent = sobreLimite
+        ? `— superaste el límite de Cat. ${catActual.letra} (${fmt(catActual.limite)})`
+        : `de ${fmt(catActual.limite)} anuales (Cat. ${catActual.letra})`;
+      const bar = document.getElementById('arcaBarAnual');
+      bar.style.width = pct + '%';
+      bar.className = 'kpi-bar' + (sobreLimite || pct >= 90 ? ' danger' : pct >= 75 ? ' warn' : '');
+    } else {
+      badge.style.display = 'none';
+      document.getElementById('arcaLimiteLabel').textContent = arca.length === 0
+        ? '— configura los límites para ver tu categoría'
+        : 'facturado este año';
+      document.getElementById('arcaBarAnual').style.width = '0%';
+    }
+
+    const proxLabel = document.getElementById('arcaProximoLabel');
+    if (catSig) {
+      proxLabel.textContent = `Próxima: Cat. ${catSig.letra} en ${fmt(catSig.limite - totalAnio)}`;
+    } else {
+      proxLabel.textContent = '';
+    }
+
+    const allArca = config.arca || [];
+    document.getElementById('arcaStrip').innerHTML = allArca.map(c => {
+      if (c.limite === 0) {
+        return `<div class="arca-cat" title="Cat. ${c.letra}: sin límite configurado" style="opacity:0.35;">
+          <div class="arca-cat-letra">${c.letra}</div>
+          <div class="arca-cat-limite">—</div>
+        </div>`;
+      }
+      const passed  = totalAnio > c.limite;
+      const isActive = catActual && c.letra === catActual.letra && !sobreLimite;
+      const isOver   = sobreLimite && c.letra === arca[arca.length - 1]?.letra;
+      const pct      = Math.min((totalAnio / c.limite) * 100, 100);
+      const isWarn   = isActive && pct >= 75 && pct < 90;
+      const isDanger = isActive && pct >= 90;
+      const cls = isOver ? 'over' : isDanger ? 'warning' : isWarn ? 'warning' : isActive ? 'active' : passed ? 'passed' : '';
+      return `<div class="arca-cat ${cls}" title="Cat. ${c.letra}: hasta ${fmt(c.limite)}">
+        <div class="arca-cat-letra">${c.letra}</div>
+        <div class="arca-cat-limite">${fmtShort(c.limite)}</div>
+      </div>`;
+    }).join('');
+
+    const alertaEl = document.getElementById('arcaAlerta');
+    if (catActual && !sobreLimite) {
+      const pct = (totalAnio / catActual.limite) * 100;
+      if (pct >= 90) {
+        alertaEl.innerHTML = `<div class="alerta-limite danger">⚠ <strong>Cerca del límite de Cat. ${catActual.letra}:</strong> te quedan ${fmt(catActual.limite - totalAnio)} para cambiar de categoría.</div>`;
+      } else if (pct >= 75) {
+        alertaEl.innerHTML = `<div class="alerta-limite warn">⚠ <strong>Atención:</strong> llevas el ${Math.round(pct)}% del límite de Cat. ${catActual.letra}. Te quedan ${fmt(catActual.limite - totalAnio)}.`;
+      } else {
+        alertaEl.innerHTML = '';
+      }
+    } else if (sobreLimite) {
+      alertaEl.innerHTML = `<div class="alerta-limite danger">🔴 <strong>Superaste el límite de Cat. ${catActual?.letra}.</strong> Revisa tu categoría ARCA.</div>`;
+    } else {
+      alertaEl.innerHTML = '';
+    }
+  }
+
+  // ── Gráfico ───────────────────────────────────────────────────────
+  function renderChart() {
+    const wrap       = document.getElementById('chartWrap');
+    const labelsWrap = document.getElementById('chartLabels');
+    wrap.innerHTML = '';
+    labelsWrap.innerHTML = '';
+
+    if (facturas.length === 0) {
+      wrap.innerHTML = '<div style="width:100%;display:flex;align-items:center;justify-content:center;color:var(--text-faint);font-size:13px;">Agrega facturas para ver el gráfico</div>';
+      return;
+    }
+
+    const meses = {};
+    facturas.forEach(f => {
+      const m = f.fecha.slice(0, 7);
+      if (!meses[m]) meses[m] = { consumidor_final: 0, responsable_inscripto: 0 };
+      meses[m][f.tipo] += f.monto;
+    });
+
+    const keys   = Object.keys(meses).sort().slice(-12);
+    const maxVal = Math.max(...keys.map(k => Math.max(meses[k].consumidor_final, meses[k].responsable_inscripto)), 1);
+    const mn     = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+
+    keys.forEach(k => {
+      const d = meses[k];
+      const hCF = Math.round((d.consumidor_final        / maxVal) * 180);
+      const hRI = Math.round((d.responsable_inscripto   / maxVal) * 180);
+
+      const group = document.createElement('div');
+      group.className = 'bar-group';
+      const pair = document.createElement('div');
+      pair.className = 'bar-pair';
+
+      if (d.consumidor_final > 0) {
+        const b = document.createElement('div');
+        b.className = 'bar cf'; b.style.height = hCF + 'px'; b.title = 'CF: ' + fmt(d.consumidor_final);
+        pair.appendChild(b);
+      }
+      if (d.responsable_inscripto > 0) {
+        const b = document.createElement('div');
+        b.className = 'bar ri'; b.style.height = hRI + 'px'; b.title = 'RI: ' + fmt(d.responsable_inscripto);
+        pair.appendChild(b);
+      }
+
+      group.appendChild(pair);
+      wrap.appendChild(group);
+
+      const lbl = document.createElement('div');
+      lbl.style.cssText = 'flex:1;text-align:center;font-size:10px;color:var(--text-faint)';
+      const parts = k.split('-');
+      lbl.textContent = mn[parseInt(parts[1]) - 1] + ' ' + parts[0].slice(2);
+      labelsWrap.appendChild(lbl);
+    });
+  }
+
+  // ── Tabla ─────────────────────────────────────────────────────────
+  function renderTabla() {
+    const tbody = document.getElementById('tablaBody');
+    const empty = document.getElementById('emptyState');
+    const lista = facturasFiltradas();
+
+    if (lista.length === 0) {
+      tbody.innerHTML = '';
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+
+    tbody.innerHTML = lista.map(f => {
+      const fecha  = f.fecha ? f.fecha.split('-').reverse().join('/') : '—';
+      const esCF   = f.tipo === 'consumidor_final';
+      const cls    = esCF ? 'pos' : 'ri-val';
+      const etiq   = esCF ? 'Cons. Final' : 'Resp. Inscripto';
+      return `<tr>
+        <td style="color:var(--text-dim);font-size:12px;">${fecha}</td>
+        <td>${escHtml(f.nombre)}</td>
+        <td><span class="badge ${esCF ? 'cf' : 'ri'}">${etiq}</span></td>
+        <td class="num ${cls}">+${fmt(f.monto)}</td>
+        <td style="text-align:right;"><button class="btn-danger" onclick="eliminar('${f.id}')" title="Eliminar">×</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  // ── Export Excel ──────────────────────────────────────────────────
+  function exportExcel() {
+    if (facturas.length === 0) { toast('No hay facturas para exportar', 'error'); return; }
+    if (typeof XLSX === 'undefined') { toast('Librería Excel no cargada. Verificá tu conexión.', 'error'); return; }
+
+    const cuenta       = cuentas.find(c => c.id === cuentaId);
+    const nombreCuenta = cuenta?.nombre || 'Cuenta';
+    const mesActual    = hoy().slice(0, 7);
+    const anioActual   = hoy().slice(0, 4);
+    const wb           = XLSX.utils.book_new();
+
+    const listaOrdenada = [...facturas].sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const wsFacturas = XLSX.utils.aoa_to_sheet([
+      ['Fecha', 'Nombre / Concepto', 'Tipo', 'Monto ($)'],
+      ...listaOrdenada.map(f => [
+        f.fecha,
+        f.nombre,
+        f.tipo === 'consumidor_final' ? 'Consumidor Final' : 'Resp. Inscripto',
+        f.monto
+      ])
+    ]);
+    wsFacturas['!cols'] = [{ wch: 12 }, { wch: 42 }, { wch: 22 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, wsFacturas, 'Facturas');
+
+    const cf     = facturas.filter(f => f.tipo === 'consumidor_final');
+    const ri     = facturas.filter(f => f.tipo === 'responsable_inscripto');
+    const cfMes  = cf.filter(f => f.fecha.startsWith(mesActual));
+    const riMes  = ri.filter(f => f.fecha.startsWith(mesActual));
+    const cfAnio = cf.filter(f => f.fecha.startsWith(anioActual));
+    const riAnio = ri.filter(f => f.fecha.startsWith(anioActual));
+    const sum    = arr => arr.reduce((s, f) => s + f.monto, 0);
+
+    const wsResumen = XLSX.utils.aoa_to_sheet([
+      ['RESUMEN DE FACTURACIÓN', ''],
+      ['Cuenta',                  nombreCuenta],
+      ['Exportado el',            hoy()],
+      ['', ''],
+      [`MES ACTUAL (${mesActual})`, ''],
+      ['Consumidor Final',         sum(cfMes)],
+      ['Resp. Inscripto',          sum(riMes)],
+      ['Total del mes',            sum(cfMes) + sum(riMes)],
+      ['Límite mensual config.',   config.limite_mensual || 0],
+      ['', ''],
+      [`AÑO ${anioActual}`, ''],
+      ['Consumidor Final',         sum(cfAnio)],
+      ['Resp. Inscripto',          sum(riAnio)],
+      [`Total ${anioActual}`,      sum(cfAnio) + sum(riAnio)],
+      ['', ''],
+      ['HISTÓRICO TOTAL', ''],
+      ['Consumidor Final',         sum(cf)],
+      ['Resp. Inscripto',          sum(ri)],
+      ['Total facturado',          sum(cf) + sum(ri)],
+      ['Total facturas',           facturas.length],
+    ]);
+    wsResumen['!cols'] = [{ wch: 30 }, { wch: 20 }];
+    XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen');
+
+    const wsPlantilla = XLSX.utils.aoa_to_sheet([
+      ['Fecha', 'Nombre / Concepto', 'Tipo', 'Monto ($)'],
+      ['AAAA-MM-DD', 'Ejemplo: Servicio de diseño', 'Consumidor Final / Resp. Inscripto', 0],
+    ]);
+    wsPlantilla['!cols'] = [{ wch: 14 }, { wch: 42 }, { wch: 28 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, wsPlantilla, 'Plantilla');
+
+    const nombreArchivo = nombreCuenta.replace(/[^a-zA-Z0-9]/g, '_');
+    XLSX.writeFile(wb, `${nombreArchivo}_${hoy()}.xlsx`);
+    toast('Excel exportado');
+  }
+
+  // ── Enter en inputs ───────────────────────────────────────────────
+  ['fNombre','fMonto','fFecha'].forEach(id => {
+    document.getElementById(id).addEventListener('keydown', e => {
+      if (e.key === 'Enter') agregarFactura();
+    });
+  });
+
+  function render() {
+    renderKPIs();
+    renderARCA();
+    renderChart();
+    renderTabla();
+  }
+
+  // ── Demo data (primera visita) ────────────────────────────────────
+  function seedDemoData() {
+    const id = uid();
+    lsSet('cf_cuentas', [{ id, nombre: 'Demo Freelance', creado_en: new Date().toISOString() }]);
+
+    const y = parseInt(hoy().slice(0, 4));
+    const m = parseInt(hoy().slice(5, 7));
+
+    function mesAnt(offset, dia) {
+      let fm = m + offset, fy = y;
+      while (fm <= 0) { fm += 12; fy--; }
+      return `${fy}-${String(fm).padStart(2,'0')}-${String(dia).padStart(2,'0')}`;
+    }
+
+    const fs = [
+      { nombre: 'Diseño web - Cliente A',     monto: 185000, tipo: 'consumidor_final',     fecha: mesAnt(0,  3) },
+      { nombre: 'Mantenimiento mensual',       monto: 95000,  tipo: 'responsable_inscripto', fecha: mesAnt(0,  7) },
+      { nombre: 'Landing page',                monto: 145000, tipo: 'consumidor_final',     fecha: mesAnt(0, 11) },
+      { nombre: 'Identidad visual - Startup',  monto: 220000, tipo: 'consumidor_final',     fecha: mesAnt(-1, 4) },
+      { nombre: 'Consultoría UX',              monto: 180000, tipo: 'responsable_inscripto', fecha: mesAnt(-1, 9) },
+      { nombre: 'App móvil rediseño',          monto: 260000, tipo: 'consumidor_final',     fecha: mesAnt(-1,15) },
+      { nombre: 'Newsletter mensual',          monto: 85000,  tipo: 'responsable_inscripto', fecha: mesAnt(-1,22) },
+      { nombre: 'E-commerce diseño',           monto: 310000, tipo: 'consumidor_final',     fecha: mesAnt(-2, 5) },
+      { nombre: 'Manual de marca',             monto: 175000, tipo: 'consumidor_final',     fecha: mesAnt(-2,14) },
+      { nombre: 'Soporte técnico',             monto: 95000,  tipo: 'responsable_inscripto', fecha: mesAnt(-2,20) },
+      { nombre: 'Rediseño UI - SaaS',          monto: 285000, tipo: 'consumidor_final',     fecha: mesAnt(-3, 8) },
+      { nombre: 'Consultoría mensual',         monto: 150000, tipo: 'responsable_inscripto', fecha: mesAnt(-3,16) },
+    ];
+
+    lsSet('cf_facturas_' + id, fs.map(f => ({
+      id: uid(), cuenta_id: id, creado_en: new Date().toISOString(), ...f
+    })));
+
+    lsSet('cf_config_' + id, {
+      limite_mensual: 500000,
+      arca: [
+        { letra: 'A', limite: 1960000 },
+        { letra: 'B', limite: 2450000 },
+        { letra: 'C', limite: 3500000 },
+        { letra: 'D', limite: 5040000 },
+        { letra: 'E', limite: 6720000 },
+        { letra: 'F', limite: 9100000 },
+        { letra: 'G', limite: 11760000 },
+        { letra: 'H', limite: 16100000 },
+        { letra: 'I', limite: 20720000 },
+        { letra: 'J', limite: 26460000 },
+        { letra: 'K', limite: 0 }
+      ]
+    });
+  }
+
+  // ── Init ──────────────────────────────────────────────────────────
+  document.getElementById('fFecha').value = hoy();
+
+  if (lsGet('cf_cuentas', []).length === 0) seedDemoData();
+
+  iniciarCuentas();
+  cargarFacturas();
+  cargarConfig();
+  actualizarHeaderNombre();
+  render();
+</script>
+</body>
+</html>
